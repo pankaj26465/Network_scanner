@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NetworkScanner — Port & Service Detection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  /* ── Themes ── */
+  :root, [data-theme="green"] {
+    --bg:        #0d1117;
+    --surface:   #161b22;
+    --surface2:  #1c2330;
+    --border:    #30363d;
+    --accent:    #39d353;
+    --accent2:   #58e6d9;
+    --accent-dim:#1f6b2a;
+    --accent2-dim:#0d4a45;
+    --red:       #f85149;
+    --red-dim:   #3d0f0d;
+    --yellow:    #e3b341;
+    --text:      #e6edf3;
+    --muted:     #7d8590;
+    --btn-text:  #000;
+  }
+  [data-theme="blue"] {
+    --bg:        #050d1a;
+    --surface:   #0a1628;
+    --surface2:  #0f1f38;
+    --border:    #1a3a5c;
+    --accent:    #00d4ff;
+    --accent2:   #7b61ff;
+    --accent-dim:#003d4d;
+    --accent2-dim:#2a1f66;
+    --red:       #ff4d6d;
+    --red-dim:   #4d0015;
+    --yellow:    #ffd166;
+    --text:      #d0e8ff;
+    --muted:     #4a7a9b;
+    --btn-text:  #000;
+  }
+  [data-theme="red"] {
+    --bg:        #0f0608;
+    --surface:   #1a0a0c;
+    --surface2:  #240d10;
+    --border:    #3d1215;
+    --accent:    #ff3c3c;
+    --accent2:   #ff8c42;
+    --accent-dim:#4d0f0f;
+    --accent2-dim:#4d2a10;
+    --red:       #ff6b6b;
+    --red-dim:   #4d1515;
+    --yellow:    #ffd166;
+    --text:      #ffe8e8;
+    --muted:     #7a4040;
+    --btn-text:  #000;
+  }
+  [data-theme="purple"] {
+    --bg:        #0a080f;
+    --surface:   #12101a;
+    --surface2:  #1a1726;
+    --border:    #2e2a45;
+    --accent:    #bd93f9;
+    --accent2:   #ff79c6;
+    --accent-dim:#3a2066;
+    --accent2-dim:#66204a;
+    --red:       #ff5555;
+    --red-dim:   #4d1515;
+    --yellow:    #f1fa8c;
+    --text:      #f8f8f2;
+    --muted:     #6272a4;
+    --btn-text:  #000;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    padding: 0 0 4rem;
+    transition: background 0.3s, color 0.3s;
+  }
+
+  /* ── Header ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 1rem 2rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    background: var(--surface);
+    flex-wrap: wrap;
+  }
+  .logo {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+    flex-shrink: 0;
+  }
+  .logo span { color: var(--accent2); }
+  .tagline {
+    font-size: 0.72rem;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    border-left: 1px solid var(--border);
+    padding-left: 1rem;
+    flex: 1;
+  }
+
+  /* ── Theme switcher ── */
+  .theme-switcher {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .theme-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-right: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .theme-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.15s, border-color 0.15s;
+    position: relative;
+  }
+  .theme-dot:hover { transform: scale(1.2); }
+  .theme-dot.active { border-color: var(--text); transform: scale(1.15); }
+  .theme-dot[data-t="green"]  { background: linear-gradient(135deg, #39d353, #58e6d9); }
+  .theme-dot[data-t="blue"]   { background: linear-gradient(135deg, #00d4ff, #7b61ff); }
+  .theme-dot[data-t="red"]    { background: linear-gradient(135deg, #ff3c3c, #ff8c42); }
+  .theme-dot[data-t="purple"] { background: linear-gradient(135deg, #bd93f9, #ff79c6); }
+
+  /* ── Main ── */
+  main { max-width: 920px; margin: 0 auto; padding: 2.5rem 1.5rem 0; }
+
+  /* ── Scan card ── */
+  .scan-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.75rem;
+    margin-bottom: 2rem;
+    transition: background 0.3s, border-color 0.3s;
+  }
+  .card-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--accent2);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 1.25rem;
+  }
+  .card-title::before { content: "// "; color: var(--muted); }
+
+  .input-row { display: flex; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; }
+
+  .target-input {
+    flex: 1; min-width: 220px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.88rem;
+    padding: 0.65rem 1rem;
+    outline: none;
+    transition: border-color 0.15s, background 0.3s;
+  }
+  .target-input:focus { border-color: var(--accent2); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent2) 15%, transparent); }
+  .target-input::placeholder { color: var(--muted); }
+
+  .mode-select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem;
+    padding: 0.65rem 0.85rem;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .mode-select:focus { border-color: var(--accent2); }
+
+  .scan-btn {
+    background: var(--accent);
+    color: var(--btn-text);
+    border: none;
+    border-radius: 7px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+    font-weight: 700;
+    padding: 0.65rem 1.5rem;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s, background 0.3s;
+    white-space: nowrap;
+    letter-spacing: 0.02em;
+  }
+  .scan-btn:hover   { opacity: 0.85; }
+  .scan-btn:active  { transform: scale(0.97); }
+  .scan-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .custom-ports-row { display: none; margin-bottom: 1rem; }
+  .custom-ports-row.visible { display: flex; }
+  .custom-ports-input {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+    padding: 0.6rem 1rem;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .custom-ports-input:focus { border-color: var(--accent2); }
+  .custom-ports-input::placeholder { color: var(--muted); }
+
+  .hint { font-size: 0.7rem; color: var(--muted); font-family: 'JetBrains Mono', monospace; margin-top: 0.5rem; }
+
+  /* ── Terminal ── */
+  .terminal {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 1rem 1.25rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.77rem;
+    color: var(--muted);
+    min-height: 54px;
+    max-height: 140px;
+    overflow-y: auto;
+    line-height: 1.75;
+    margin-top: 1.1rem;
+    transition: background 0.3s, border-color 0.3s;
+  }
+  .terminal::-webkit-scrollbar { width: 4px; }
+  .terminal::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  .line-accent  { color: var(--accent); }
+  .line-accent2 { color: var(--accent2); }
+  .line-red     { color: var(--red); }
+  .line-yellow  { color: var(--yellow); }
+  .prompt       { color: var(--muted); }
+
+  /* ── Stats ── */
+  .stats-bar { display: none; gap: 1rem; margin: 1.75rem 0 1rem; flex-wrap: wrap; }
+  .stats-bar.visible { display: flex; }
+  .stat-pill {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.75rem 1.1rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    display: flex; flex-direction: column; gap: 3px;
+    min-width: 115px;
+    transition: background 0.3s, border-color 0.3s;
+  }
+  .stat-val   { font-size: 1.35rem; font-weight: 700; line-height: 1; }
+  .stat-label { color: var(--muted); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  .c-accent   { color: var(--accent); }
+  .c-accent2  { color: var(--accent2); }
+  .c-red      { color: var(--red); }
+
+  /* ── Results table ── */
+  .results-wrap { display: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; transition: background 0.3s, border-color 0.3s; }
+  .results-wrap.visible { display: block; }
+
+  .results-header {
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--accent2);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .results-header::before { content: "// "; color: var(--muted); }
+
+  .export-btn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px 10px;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .export-btn:hover { color: var(--accent2); border-color: var(--accent2); }
+
+  table { width: 100%; border-collapse: collapse; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; }
+  thead th {
+    text-align: left;
+    padding: 0.65rem 1.25rem;
+    color: var(--muted);
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    border-bottom: 1px solid var(--border);
+    font-weight: 500;
+    background: var(--surface2);
+  }
+  tbody tr { border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); transition: background 0.1s; }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: var(--surface2); }
+  tbody td { padding: 0.7rem 1.25rem; vertical-align: top; line-height: 1.45; }
+
+  .port-num { color: var(--accent2); font-weight: 700; font-size: 0.9rem; }
+  .state-open {
+    display: inline-block;
+    background: var(--accent-dim);
+    color: var(--accent);
+    border-radius: 4px;
+    padding: 2px 9px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .service-name { color: var(--text); font-weight: 500; }
+  .service-desc { color: var(--muted); font-size: 0.7rem; margin-top: 2px; }
+  .banner-text  { color: var(--yellow); font-size: 0.68rem; margin-top: 3px; word-break: break-all; max-width: 320px; }
+  .risk-badge {
+    display: inline-block;
+    background: var(--red-dim);
+    color: var(--red);
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 0.63rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .no-risk { color: var(--muted); font-size: 0.68rem; }
+  .no-results { padding: 2.5rem; text-align: center; color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; }
+
+  /* ── Disclaimer ── */
+  .disclaimer {
+    font-size: 0.68rem;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    border-top: 1px solid var(--border);
+    margin-top: 3rem;
+    padding-top: 1rem;
+    line-height: 1.7;
+  }
+  .disclaimer span { color: var(--yellow); }
+
+  /* ── Spinner ── */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner {
+    display: inline-block; width: 10px; height: 10px;
+    border: 2px solid var(--accent-dim);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle; margin-right: 6px;
+  }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+</style>
+</head>
+<body data-theme="green">
+
+<header>
+  <div class="logo">Network<span>Scanner</span></div>
+  <div class="tagline">port &amp; service detection tool</div>
+  <div class="theme-switcher">
+    <span class="theme-label">Theme</span>
+    <div class="theme-dot active" data-t="green"  title="Dark Green"></div>
+    <div class="theme-dot"        data-t="blue"   title="Cyber Blue"></div>
+    <div class="theme-dot"        data-t="red"    title="Blood Red"></div>
+    <div class="theme-dot"        data-t="purple" title="Purple Haze"></div>
+  </div>
+</header>
+
+<main>
+  <div class="scan-card">
+    <div class="card-title">target configuration</div>
+    <div class="input-row">
+      <input id="target" class="target-input" type="text"
+             placeholder="IP address or hostname (e.g. 192.168.1.1)"
+             autocomplete="off" spellcheck="false" />
+      <select id="mode" class="mode-select">
+        <option value="common">Common ports (27)</option>
+        <option value="custom">Custom ports</option>
+      </select>
+      <button id="scan-btn" class="scan-btn">▶ Scan</button>
+    </div>
+    <div id="custom-row" class="custom-ports-row">
+      <input id="custom-ports" class="custom-ports-input"
+             type="text" placeholder="e.g. 80, 443, 8080-8090, 3306" />
+    </div>
+    <div class="hint" id="hint-text">Scans 27 common ports: HTTP, SSH, FTP, SMB, databases, and more.</div>
+    <div class="terminal" id="terminal">
+      <span class="prompt">$ </span><span class="line-accent2">networkscanner ready</span><br>
+      <span class="prompt">$ </span>enter a target above and press Scan
+    </div>
+  </div>
+
+  <div class="stats-bar" id="stats-bar">
+    <div class="stat-pill">
+      <span class="stat-val c-accent2" id="stat-ip">—</span>
+      <span class="stat-label">resolved IP</span>
+    </div>
+    <div class="stat-pill">
+      <span class="stat-val c-accent2" id="stat-scanned">—</span>
+      <span class="stat-label">ports scanned</span>
+    </div>
+    <div class="stat-pill">
+      <span class="stat-val c-accent" id="stat-open">—</span>
+      <span class="stat-label">open ports</span>
+    </div>
+    <div class="stat-pill">
+      <span class="stat-val c-red" id="stat-risk">—</span>
+      <span class="stat-label">risk flags</span>
+    </div>
+  </div>
+
+  <div class="results-wrap" id="results-wrap">
+    <div class="results-header">
+      <span>open ports</span>
+      <button class="export-btn" onclick="exportJSON()">Export JSON</button>
+    </div>
+    <div id="results-body"></div>
+  </div>
+
+  <div class="disclaimer">
+    <span>⚠ Legal notice:</span> Only scan systems you own or have explicit written permission to test.
+    Unauthorized port scanning may be illegal under computer fraud laws in your jurisdiction.
+    This tool is intended for educational use and authorized security assessments only.
+  </div>
+</main>
+
+<script>
+  let lastResult = null;
+
+  const targetEl    = document.getElementById("target");
+  const modeEl      = document.getElementById("mode");
+  const customRow   = document.getElementById("custom-row");
+  const customEl    = document.getElementById("custom-ports");
+  const hintEl      = document.getElementById("hint-text");
+  const scanBtn     = document.getElementById("scan-btn");
+  const termEl      = document.getElementById("terminal");
+  const statsBar    = document.getElementById("stats-bar");
+  const resultsWrap = document.getElementById("results-wrap");
+  const resultsBody = document.getElementById("results-body");
+
+  // ── Theme switcher ──
+  document.querySelectorAll(".theme-dot").forEach(dot => {
+    dot.addEventListener("click", () => {
+      document.body.setAttribute("data-theme", dot.dataset.t);
+      document.querySelectorAll(".theme-dot").forEach(d => d.classList.remove("active"));
+      dot.classList.add("active");
+    });
+  });
+
+  // ── Mode toggle ──
+  modeEl.addEventListener("change", () => {
+    const custom = modeEl.value === "custom";
+    customRow.classList.toggle("visible", custom);
+    hintEl.textContent = custom
+      ? "Enter comma-separated ports or ranges, e.g. 80, 443, 8080-8090 (max 200 ports)."
+      : "Scans 27 common ports: HTTP, SSH, FTP, SMB, databases, and more.";
+  });
+
+  targetEl.addEventListener("keydown", e => { if (e.key === "Enter") doScan(); });
+  scanBtn.addEventListener("click", doScan);
+
+  function log(msg, cls = "") {
+    termEl.innerHTML += `<br><span class="prompt">$ </span><span class="${cls}">${msg}</span>`;
+    termEl.scrollTop = termEl.scrollHeight;
+  }
+
+  function doScan() {
+    const target = targetEl.value.trim();
+    if (!target) { log("error: no target specified", "line-red"); return; }
+
+    scanBtn.disabled = true;
+    scanBtn.innerHTML = '<span class="spinner"></span>Scanning…';
+    statsBar.classList.remove("visible");
+    resultsWrap.classList.remove("visible");
+    termEl.innerHTML = `<span class="prompt">$ </span><span class="line-accent2">initiating scan → ${target}</span>`;
+
+    log("resolving host…", "line-accent2");
+
+    fetch("/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target, mode: modeEl.value, custom_ports: customEl.value })
+    })
+    .then(r => r.json())
+    .then(data => {
+      scanBtn.disabled = false;
+      scanBtn.innerHTML = "▶ Scan";
+
+      if (data.error) { log("error: " + data.error, "line-red"); return; }
+
+      lastResult = data;
+      log(`host resolved → ${data.ip} (${data.hostname})`, "line-accent");
+      log(`scanning ${data.total_scanned} ports…`, "line-accent2");
+      log(`scan complete — ${data.open_count} open port(s) found`, data.open_count > 0 ? "line-accent" : "line-yellow");
+      if (data.risk_count > 0) log(`⚠ ${data.risk_count} high-risk port(s) flagged`, "line-yellow");
+
+      document.getElementById("stat-ip").textContent      = data.ip;
+      document.getElementById("stat-scanned").textContent = data.total_scanned;
+      document.getElementById("stat-open").textContent    = data.open_count;
+      document.getElementById("stat-risk").textContent    = data.risk_count;
+      statsBar.classList.add("visible");
+
+      if (data.ports.length === 0) {
+        resultsBody.innerHTML = `<div class="no-results">No open ports found on ${data.ip}</div>`;
+      } else {
+        let rows = `<table><thead><tr><th>Port</th><th>State</th><th>Service</th><th>Risk</th></tr></thead><tbody>`;
+        for (const p of data.ports) {
+          const banner = p.banner ? `<div class="banner-text">↳ ${esc(p.banner)}</div>` : "";
+          const risk   = p.risk   ? `<span class="risk-badge">HIGH RISK</span>` : `<span class="no-risk">—</span>`;
+          rows += `<tr>
+            <td><span class="port-num">${p.port}</span></td>
+            <td><span class="state-open">OPEN</span></td>
+            <td><div class="service-name">${esc(p.service)}</div><div class="service-desc">${esc(p.description)}</div>${banner}</td>
+            <td>${risk}</td>
+          </tr>`;
+        }
+        rows += "</tbody></table>";
+        resultsBody.innerHTML = rows;
+      }
+      resultsWrap.classList.add("visible");
+    })
+    .catch(err => {
+      scanBtn.disabled = false;
+      scanBtn.innerHTML = "▶ Scan";
+      log("request failed: " + err.message, "line-red");
+    });
+  }
+
+  function esc(s) {
+    return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+
+  function exportJSON() {
+    if (!lastResult) return;
+    const blob = new Blob([JSON.stringify(lastResult, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `networkscan_${lastResult.ip}_${Date.now()}.json`;
+    a.click();
+  }
+</script>
+</body>
+</html>
